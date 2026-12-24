@@ -1,32 +1,29 @@
-# Clash ChatGPT US 分流
+# Clash AI 美国分流与地区线路
 
-让 ChatGPT / OpenAI 相关流量固定使用美国节点，同时保留机场订阅原有的节点、策略组和规则。
+ChatGPT、Claude Code、Grok 和 Gemini 共用美国策略组。日本、韩国、新加坡和台湾各有独立的手动选线组，可用于原订阅主代理组负责的网站。
 
 仓库包含两种客户端适配：
 
-- `clash-for-windows/chatgpt-us-parser.yaml`：Clash for Windows 配置文件预处理。
-- `clashmi/chatgpt-us-override.js`：ClashMi JavaScript 覆写。
+- Clash for Windows 使用 [YAML 预处理](clash-for-windows/chatgpt-us-parser.yaml)。
+- ClashMi 使用 [JavaScript 覆写](clashmi/chatgpt-us-override.js)。
 
 ## 功能
 
-- 从订阅的 `proxies:` 中动态识别美国节点。
-- 自动创建 `🇺🇸 美国自动选择` 和 `🤖 ChatGPT-US`。
-- 将 ChatGPT / OpenAI 规则插入原规则最前面。
-- 不给 ChatGPT-US 添加 `DIRECT` 或非美国回退，避免美国线路失效时发生地区泄漏。
-- 将 `🤖 ChatGPT-US` 加到名称含“节点选择、选择线路、代理选择、线路选择、手动选择/切换”的主选择组中。
-- 更新在线订阅后自动重新处理，不需要手动维护节点列表。
+- `🤖 ChatGPT-US` 沿用原有组名，供四项 AI 服务共用。可选美国自动测速或单条美国线路。
+- `🇯🇵 日本线路 [JP]`、`🇰🇷 韩国线路 [KR]`、`🇸🇬 新加坡线路 [SG]` 和 `🇹🇼 台湾线路 [TW]` 各显示对应地区的节点。
+- 可用地区组会追加到已有选项的“节点选择”“选择线路”等主选择组，保留原有默认线路。
+- AI 域名规则优先于订阅原有规则。没有匹配的美国节点时，AI 规则命中 `REJECT`。
 
-## 美国节点识别规则
+## 域名覆盖
 
-节点名称包含以下任一标识时会被识别：
+- ChatGPT 网页、OpenAI API、登录与文件相关域名。
+- Claude 网页、Claude Code 默认 API、账号登录、原生安装更新与附件域名。[Claude Code 网络要求](https://code.claude.com/docs/en/network-config#network-access-requirements)
+- Grok 独立网站、xAI API 与资源域名。X 站内的 `x.com/i/grok` 共用 X 的域名，继续按原订阅规则分流。[Grok 官网](https://grok.com/)、[xAI API 状态页](https://status.x.ai/grok-com)
+- Gemini 网页、Google AI Studio 和 Gemini API。Google 搜索、通用登录和其他共享域名沿用原订阅规则。[Gemini 网页版](https://support.google.com/gemini/answer/13275745)、[Gemini API 文档](https://ai.google.dev/api)
 
-- `🇺🇸`
-- `美国` 或 `美國`
-- `US`
-- `USA`
-- `United States`
+## 节点识别
 
-脚本判断的是节点名称，不会查询节点真实 IP。如果美国节点使用“高速线路 A”之类不含国家标识的名称，脚本不会识别。
+脚本从订阅的 `proxies:` 读取节点名称，识别地区旗帜、常见中文或英文名称以及 `US`、`JP`、`KR`、`SG`、`TW` 等地区缩写。例如 `美国04-直连`、`JP01`、`Seoul 02`、`狮城-01`。同时命中多个地区的节点会跳过，缺少节点的地区组会省略。实际出口 IP 取决于订阅服务提供的节点。
 
 ## Clash for Windows
 
@@ -48,10 +45,9 @@ reg: ^.*$
 url: https://example.com/subscription
 ```
 
-### 其他网站是否也走美国
+### 为其他网站选线路
 
-- 只让 ChatGPT 走美国：保持原来的“节点选择/选择线路”不变。
-- 让其他原本走主代理组的网站也走美国：在原来的“节点选择/选择线路”中选择 `🤖 ChatGPT-US`。
+在原有“节点选择 / 选择线路”里选一个地区组，然后在该地区组内选具体节点。只有原本走主代理组的网站会跟随这次切换。四项 AI 服务继续使用 `🤖 ChatGPT-US`。
 
 ## ClashMi
 
@@ -71,26 +67,20 @@ Clash for Windows 的 `parsers:` 文件不能直接用于 ClashMi；ClashMi 必�
 
 ## 更新订阅
 
-只要预处理/覆写仍然启用，每次更新订阅都会：
-
-1. 读取最新节点；
-2. 重新筛选美国节点；
-3. 重建两个策略组；
-4. 把 ChatGPT 规则放到原规则前面。
-
-如果没有识别到美国节点，脚本会保留原配置，不创建错误的 ChatGPT-US 组。
+已经安装旧版时，先用仓库里的新版文件替换客户端保存的预处理或覆写，再更新订阅。此后每次更新订阅，客户端都会重新读取最新节点、按地区分组并应用 AI 规则。
 
 ## 注意事项
 
 - 必须使用“规则”模式；全局或直连模式不会按这些域名规则分流。
-- 当前实现处理直接位于 `proxies:` 的节点。仅使用 `proxy-providers:` 且没有展开到 `proxies:` 的配置可能无法识别。
+- 当前实现读取 `proxies:`。仅使用 `proxy-providers:` 的配置若没有内联节点，AI 域名会命中 `REJECT`。
+- Claude Code 命令行流量必须经过 Clash 才能命中规则。可使用 TUN，或在启动 Claude Code 前将终端的 `HTTPS_PROXY` 指向 Clash 的本地 HTTP 或 Mixed 端口。[Claude Code 代理设置](https://code.claude.com/docs/en/network-config#proxy-configuration)
 - ChatGPT 语音可能使用直接 IP/UDP 流量，本仓库主要覆盖网页、登录、API、文件上传和相关静态资源。
-- 自动测速成功只代表测试 URL 可达，不保证某节点一定可以访问 ChatGPT；如遇问题可在 `🤖 ChatGPT-US` 中手动选择另一条美国节点。
+- 自动测速检查测速网址的连通性。某项服务无法访问时，可在 `🤖 ChatGPT-US` 中手动尝试另一条美国节点。
 - 请勿把含有订阅地址、节点密码或私人服务器信息的完整配置提交到公开仓库。
 
 ## 验证
 
-连接 ChatGPT 后，可在客户端“连接”页面查看 `chatgpt.com`、`openai.com` 或 `oaiusercontent.com` 是否命中：
+打开相关网页或发起一次 Claude Code 请求，在客户端“连接”页面查看 `chatgpt.com`、`api.anthropic.com`、`grok.com` 或 `gemini.google.com` 的策略链。使用美国自动选择时，策略链如下。
 
 ```text
 🤖 ChatGPT-US → 🇺🇸 美国自动选择 → 某个美国节点
