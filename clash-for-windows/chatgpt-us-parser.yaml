@@ -31,26 +31,43 @@ parsers:
           ['🇸🇬 新加坡线路 [SG]', /🇸🇬|新加坡|狮城|獅城|(?:^|[^a-z0-9])(?:SG|Singapore)(?:[0-9]+)?(?=$|[^a-z0-9])/i],
           ['🇹🇼 台湾线路 [TW]', /🇹🇼|台湾|臺灣|台灣|台北|臺北|(?:^|[^a-z0-9])(?:TW|Taiwan|Taipei)(?:[0-9]+)?(?=$|[^a-z0-9])/i]
         ]
-        const reservedNames = new Set([AI_GROUP, ...regions.map(([name]) => name)])
         const nodesByRegion = new Map(regions.map(([name]) => [name, new Set()]))
         const proxies = Array.isArray(config.proxies) ? config.proxies : []
+        const nodeNames = new Set()
         for (const proxy of proxies) {
           const name = proxy && proxy.name
-          if (typeof name !== 'string' || reservedNames.has(name)) continue
+          if (typeof name !== 'string') continue
+          nodeNames.add(name)
           const matches = regions.filter(([, pattern]) => pattern.test(name))
           if (matches.length === 1) nodesByRegion.get(matches[0][0]).add(name)
         }
 
-        const usNodes = Array.from(nodesByRegion.get(US_AUTO_GROUP))
-        const regionalGroups = regions.slice(1).map(([name]) => ({
-          name,
-          type: 'select',
-          proxies: Array.from(nodesByRegion.get(name))
-        })).filter(group => group.proxies.length > 0)
+        const originalGroups = Array.isArray(config['proxy-groups']) ? config['proxy-groups'] : []
+        const groupsByName = new Map(originalGroups.filter(Boolean).map(group => [group.name, group]))
+        const addedGroups = []
 
-        const generatedGroups = []
+        // 有同名节点或策略组时，为新增组加编号。
+        function addGroup(group) {
+          let name = group.name
+          let number = 2
+          while (nodeNames.has(name) || groupsByName.has(name)) {
+            const existing = groupsByName.get(name)
+            if (!nodeNames.has(name) && JSON.stringify(existing) === JSON.stringify({ ...group, name })) {
+              return name
+            }
+            name = group.name + ' (' + number + ')'
+            number += 1
+          }
+          const entry = { ...group, name }
+          groupsByName.set(name, entry)
+          addedGroups.push(entry)
+          return name
+        }
+
+        const usNodes = Array.from(nodesByRegion.get(US_AUTO_GROUP))
+          let aiChoices = ['REJECT']
         if (usNodes.length > 0) {
-          generatedGroups.push({
+          const autoGroup = addGroup({
             name: US_AUTO_GROUP,
             type: 'url-test',
             proxies: usNodes,
@@ -59,52 +76,47 @@ parsers:
             tolerance: 80,
             lazy: true
           })
+            aiChoices = [autoGroup, ...usNodes]
         }
-        generatedGroups.push({
-          name: AI_GROUP,
-          type: 'select',
-          proxies: usNodes.length > 0 ? [US_AUTO_GROUP, ...usNodes] : ['REJECT']
-        }, ...regionalGroups)
+        const aiGroup = addGroup({ name: AI_GROUP, type: 'select', proxies: aiChoices })
+        const options = usNodes.length > 0 ? [aiGroup] : []
+        for (const [name] of regions.slice(1)) {
+          const nodes = Array.from(nodesByRegion.get(name))
+          if (nodes.length > 0) options.push(addGroup({ name, type: 'select', proxies: nodes }))
+        }
 
-        // 追加地区选项，保留订阅主组的默认线路。
-        const options = regionalGroups.map(group => group.name)
-        if (usNodes.length > 0) options.unshift(AI_GROUP)
-        const originalGroups = Array.isArray(config['proxy-groups']) ? config['proxy-groups'] : []
         const mainSelectorPattern = /节点选择|选择线路|代理选择|代理节点|线路选择|手动选择|手动切换|節點選擇|選擇線路|代理選擇|代理節點|線路選擇|手動選擇|手動切換/i
-        config['proxy-groups'] = generatedGroups.concat(
-          originalGroups.filter(group => !group || !reservedNames.has(group.name)).map(group => {
-            if (!group || group.type !== 'select' || !mainSelectorPattern.test(group.name)) return group
-            if (!Array.isArray(group.proxies) || group.proxies.length === 0) return group
-            const choices = group.proxies.filter(name => !reservedNames.has(name))
-            return { ...group, proxies: choices.concat(options) }
-          })
-        )
+        config['proxy-groups'] = originalGroups.map(group => {
+          if (!group || group.type !== 'select' || !mainSelectorPattern.test(group.name)) return group
+          if (!Array.isArray(group.proxies) || group.proxies.length === 0) return group
+          const additions = options.filter(name => !group.proxies.includes(name))
+          if (additions.length === 0) return group
+          return { ...group, proxies: group.proxies.concat(additions) }
+        }).concat(addedGroups)
 
         const suffixes = [
           // ChatGPT / OpenAI
           'chatgpt.com', 'openai.com', 'oaistatic.com', 'oaiusercontent.com', 'oaistatsig.com',
-          'openaimerge.com', 'ct.sendgrid.net', 'intercom.io', 'intercomcdn.com',
           // Claude 网页、CLI、登录、更新与附件
-          'claude.ai', 'claude.com', 'anthropic.com', 'claudeusercontent.com', 'hcaptcha.com',
-          // Grok 独立站、API 和资源
-          'grok.com', 'x.ai'
+          'claude.ai', 'claude.com', 'anthropic.com', 'claudeusercontent.com',
+          // Grok 独立站及 API
+          'grok.com', 'api.x.ai'
         ]
         const domains = [
-          // ChatGPT 网页依赖
-          'cdn.workos.com', 'forwarder.workos.com', 'images.workoscdn.com', 'setup.workos.com',
-          'workos.imgix.net', 'challenges.cloudflare.com', 'humb.apple.com', 'js.stripe.com',
-          'o207216.ingest.sentry.io', 'o33249.ingest.sentry.io', 'rum.browser-intake-datadoghq.com',
+          'cdn.openaimerge.com',
+          'accounts.x.ai', 'assets.x.ai', 'media.x.ai', 'console.x.ai',
           // Gemini 网页、Google AI Studio 和 Gemini API
           'gemini.google.com', 'gemini.google', 'aistudio.google.com', 'ai.google.dev',
           'generativelanguage.googleapis.com',
           'alkalimakersuite-pa.clients6.google.com'
         ]
-        const aiRules = suffixes.map(domain => 'DOMAIN-SUFFIX,' + domain + ',' + AI_GROUP)
-          .concat(domains.map(domain => 'DOMAIN,' + domain + ',' + AI_GROUP))
+        const aiRules = suffixes.map(domain => 'DOMAIN-SUFFIX,' + domain + ',' + aiGroup)
+          .concat(domains.map(domain => 'DOMAIN,' + domain + ',' + aiGroup))
 
-        // 优先匹配 AI 域名，重复应用时仅移除此前生成的相同规则。
-        const generatedRules = new Set(aiRules)
+        // 把 AI 规则放在最前面，原始规则按原顺序完整保留。
         const originalRules = Array.isArray(config.rules) ? config.rules : []
-        config.rules = aiRules.concat(originalRules.filter(rule => !generatedRules.has(rule)))
+        if (!aiRules.every((rule, index) => originalRules[index] === rule)) {
+          config.rules = aiRules.concat(originalRules)
+        }
         return usNodes.length
       }

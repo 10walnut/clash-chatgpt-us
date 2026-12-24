@@ -12,7 +12,8 @@ ChatGPT、Claude Code、Grok 和 Gemini 共用美国策略组。日本、韩国�
 - `🤖 ChatGPT-US` 沿用原有组名，供四项 AI 服务共用。可选美国自动测速或单条美国线路。
 - `🇯🇵 日本线路 [JP]`、`🇰🇷 韩国线路 [KR]`、`🇸🇬 新加坡线路 [SG]` 和 `🇹🇼 台湾线路 [TW]` 各显示对应地区的节点。
 - 可用地区组会追加到已有选项的“节点选择”“选择线路”等主选择组，保留原有默认线路。
-- AI 域名规则优先于订阅原有规则。没有匹配的美国节点时，AI 规则命中 `REJECT`。
+- AI 域名规则追加在规则列表顶部，原订阅的规则内容和相对顺序完整保留，包括广告拦截、国内直连和兜底规则。命中新规则的域名优先使用美国组。没有匹配的美国节点时，这些域名命中 `REJECT`。
+- 如果订阅已经有同名策略组，新组会带编号，原组继续服务于原有规则。
 
 ## 域名覆盖
 
@@ -20,6 +21,8 @@ ChatGPT、Claude Code、Grok 和 Gemini 共用美国策略组。日本、韩国�
 - Claude 网页、Claude Code 默认 API、账号登录、原生安装更新与附件域名。[Claude Code 网络要求](https://code.claude.com/docs/en/network-config#network-access-requirements)
 - Grok 独立网站、xAI API 与资源域名。X 站内的 `x.com/i/grok` 共用 X 的域名，继续按原订阅规则分流。[Grok 官网](https://grok.com/)、[xAI API 状态页](https://status.x.ai/grok-com)
 - Gemini 网页、Google AI Studio 和 Gemini API。Google 搜索、通用登录和其他共享域名沿用原订阅规则。[Gemini 网页版](https://support.google.com/gemini/answer/13275745)、[Gemini API 文档](https://ai.google.dev/api)
+
+Cloudflare 验证码、hCaptcha、Stripe 等共用域名也按原订阅规则分流。若原订阅拦截了这些域名，相关登录或支付环节仍受原规则影响。
 
 ## 节点识别
 
